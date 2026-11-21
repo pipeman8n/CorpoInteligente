@@ -32,6 +32,9 @@ import {
   saveMeasurement,
   getMeasurements,
   saveProfessionalLead,
+  saveExerciseLog,
+  getExerciseLog,
+  type SetLogEntry,
   type TrainingDayRecord,
   type Measurement,
 } from './api'
@@ -231,6 +234,13 @@ function dietaToMarkdown(plan: DietaPlan): string {
   return out.join('\n')
 }
 
+type LogRow = { weight: string; reps: string; rir: number | null; done: boolean }
+
+function progTarget(reps: string): number {
+  const n = parseInt(reps, 10)
+  return Number.isFinite(n) ? n : 0
+}
+
 export default function App() {
   const [view, setView] = useState<'app' | 'meus' | 'cadastro' | 'home' | 'hub' | 'admin' | 'profissional'>('home')
   const [step, setStep] = useState<1 | 2 | 3>(1)
@@ -263,6 +273,7 @@ export default function App() {
   const [viewing, setViewing] = useState<CatalogExercise | null>(null)
   const [openDay, setOpenDay] = useState<number | null>(0)
   const [doneExercises, setDoneExercises] = useState<Set<string>>(new Set())
+  const [setLogs, setSetLogs] = useState<Record<string, LogRow[]>>({})
   const [leadForm, setLeadForm] = useState({ name: '', email: '', area: 'Nutrição', registro: '', precoSessao: '' })
   const [leadSending, setLeadSending] = useState(false)
   const [leadDone, setLeadDone] = useState(false)
@@ -1027,6 +1038,78 @@ export default function App() {
 
   const leanPct = result && form.weight > 0 ? Math.round((result.leanMass / form.weight) * 100) : null
 
+  // --- Fase 2: log de série (peso/reps/RIR) + progressão ---
+  useEffect(() => {
+    if (!training) { setSetLogs({}); return }
+    const logs: Record<string, LogRow[]> = {}
+    training.days.forEach((day, di) => {
+      day.exercises.forEach((ex, ei) => {
+        logs[`${di}:${ei}`] = Array.from({ length: ex.sets }, () => ({
+          weight: '', reps: String(progTarget(ex.reps) || ''), rir: null, done: false,
+        }))
+      })
+    })
+    setSetLogs(logs)
+  }, [training])
+
+  const fetchedLogs = useRef<Set<string>>(new Set())
+  useEffect(() => {
+    if (openDay == null || !training || !calcCode) return
+    const day = training.days[openDay]
+    if (!day) return
+    const idx = day.exercises.findIndex((_, ei) => !doneExercises.has(`${openDay}:${ei}`))
+    if (idx < 0) return
+    const key = `${openDay}:${idx}`
+    if (fetchedLogs.current.has(key)) return
+    const ex = day.exercises[idx]
+    fetchedLogs.current.add(key)
+    getExerciseLog(calcCode, ex.name).then((last) => {
+      if (!last || !Array.isArray(last.sets)) return
+      setSetLogs((logs) => {
+        const rows = (logs[key] ?? []).map((r, i) => {
+          const prev = last.sets[i]
+          if (!prev) return r
+          return { ...r, weight: prev.weight != null ? String(prev.weight) : r.weight, reps: prev.reps != null ? String(prev.reps) : r.reps, rir: prev.rir ?? r.rir }
+        })
+        return { ...logs, [key]: rows }
+      })
+    }).catch(() => {})
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openDay, training, calcCode, doneExercises])
+
+  const updateLog = (di: number, ei: number, si: number, patch: Partial<LogRow>) => {
+    const key = `${di}:${ei}`
+    setSetLogs((logs) => {
+      const rows = [...(logs[key] ?? [])]
+      if (!rows[si]) return logs
+      rows[si] = { ...rows[si], ...patch }
+      return { ...logs, [key]: rows }
+    })
+  }
+
+  const saveLog = async (di: number, ei: number) => {
+    const ex = training?.days[di]?.exercises[ei]
+    if (!ex) return
+    const key = `${di}:${ei}`
+    const rows = setLogs[key] ?? []
+    const sets: SetLogEntry[] = rows.map((r) => ({
+      weight: r.weight === '' ? null : Number(r.weight),
+      reps: r.reps === '' ? null : Number(r.reps),
+      rir: r.rir,
+    }))
+    try {
+      await saveExerciseLog({ clientCode: calcCode, exerciseName: ex.name, trainedDate: new Date().toISOString().slice(0, 10), sets })
+      setSavedMsg('Séries salvas!')
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }
+
+  const progressionSuggest = (rows: LogRow[], target: number): boolean => {
+    if (!rows.length) return false
+    return rows.every((r) => r.done && r.reps !== '' && Number(r.reps) >= target)
+  }
+
   return (
     <div className="app">
       <div className="topbar">
@@ -1743,6 +1826,38 @@ export default function App() {
                                 <div className="current-timer">
                                   <SetTimer sets={current.sets} onDone={() => setDoneExercises((s) => new Set(s).add(`${di}:${currentIdx}`))} />
                                 </div>
+                                {(() => {
+                                  const log = setLogs[`${di}:${currentIdx}`] ?? []
+                                  const sugg = progressionSuggest(log, progTarget(current.reps))
+                                  return (
+                                    <div className="setlog">
+                                      <div className="setlog-label">Registrar séries</div>
+                                      {log.map((s, si) => (
+                                        <div className="set-row" key={si}>
+                                          <span className="set-num">S{si + 1}</span>
+                                          <div className="set-in">
+                                            <label>kg</label>
+                                            <input type="number" inputMode="decimal" step="0.5" placeholder="40" value={s.weight} onChange={(e) => updateLog(di, currentIdx, si, { weight: e.target.value })} />
+                                          </div>
+                                          <div className="set-in">
+                                            <label>reps</label>
+                                            <input type="number" inputMode="numeric" placeholder={String(progTarget(current.reps) || '')} value={s.reps} onChange={(e) => updateLog(di, currentIdx, si, { reps: e.target.value })} />
+                                          </div>
+                                          <div className="rir">
+                                            {[3, 2, 1, 0].map((r) => (
+                                              <button key={r} type="button" className={`rir-btn${s.rir === r ? (r === 0 ? ' rir-r' : r === 1 ? ' rir-o' : ' rir-g') : ''}`} title={r === 0 ? 'Falha' : r === 1 ? 'Difícil' : 'Tranquilo'} onClick={() => updateLog(di, currentIdx, si, { rir: s.rir === r ? null : r })}>{r}</button>
+                                            ))}
+                                          </div>
+                                          <button type="button" className={`set-check${s.done ? ' done' : ''}`} onClick={() => updateLog(di, currentIdx, si, { done: !s.done })} aria-label="Série concluída">{s.done ? '✓' : ''}</button>
+                                        </div>
+                                      ))}
+                                      <div className="setlog-actions">
+                                        <button type="button" className="btn btn-secondary" onClick={() => saveLog(di, currentIdx)}>Salvar séries</button>
+                                      </div>
+                                      {sugg && <div className="prog">↑ Progressão sugerida: +2,5 kg na próxima sessão (todas as séries atingiram as reps)</div>}
+                                    </div>
+                                  )
+                                })()}
                               </div>
                             )}
                             {proxRows.length > 0 && (

@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fase 2 - Log de série (peso/reps/RIR)</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; background:#f5f7fb; color:#1a1a1a; }
+  .wrap { max-width:720px; margin:0 auto; padding:24px 20px 40px; }
+  h3.title { font-size:1.15rem; font-weight:800; letter-spacing:-0.3px; margin:0 0 4px; }
+  .hint { color:#5b6572; font-size:0.88rem; margin:0 0 16px; }
+
+  .tday { background:#fff; border:1px solid #e6ebf3; border-radius:16px; margin-bottom:12px; overflow:hidden; }
+  .tday-head { padding:16px 18px; display:flex; align-items:center; justify-content:space-between; }
+  .tday-head h4 { font-size:1rem; font-weight:800; }
+  .tday-head .muscles { display:block; font-size:0.8rem; font-weight:600; color:#5b6572; margin-top:2px; }
+  .tday-body { padding:4px 18px 16px; }
+
+  .current-head { display:flex; align-items:center; gap:12px; margin-bottom:12px; }
+  .current-thumb { flex:none; width:64px; height:64px; border-radius:12px; object-fit:cover; background:#e6f4ff; }
+  .current-name { font-size:1.05rem; font-weight:800; }
+  .tex-muscle { background:#0066ff; color:#fff; font-weight:700; font-size:0.68rem; padding:2px 8px; border-radius:999px; }
+  .current-meta { color:#5b6572; font-size:0.8rem; margin-top:3px; }
+
+  /* timer compacto */
+  .timerbar { background:#f8faff; border:1px solid #e9effb; border-radius:12px; padding:10px 12px; display:flex; align-items:center; justify-content:space-between; margin-bottom:14px; }
+  .dots { display:flex; gap:5px; }
+  .dot { width:9px; height:9px; border-radius:50%; background:#dbe2ee; }
+  .dot.done { background:#0066ff; }
+  .dot.active { background:#4d94ff; box-shadow:0 0 0 2px rgba(0,102,255,0.25); }
+  .time { font-size:1.3rem; font-weight:800; font-variant-numeric:tabular-nums; }
+  .btn-finish { background:#0066ff; color:#fff; font-weight:700; font-size:0.8rem; padding:9px 16px; border-radius:999px; border:none; }
+
+  /* log de série */
+  .setlog-label { font-size:0.72rem; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:#8a94a3; margin:4px 0 8px; }
+  .setlog { display:flex; flex-direction:column; gap:8px; }
+  .set-row { display:flex; align-items:center; gap:8px; }
+  .set-num { flex:none; width:28px; font-size:0.78rem; font-weight:800; color:#8a94a3; }
+  .set-in { flex:1; min-width:0; display:flex; align-items:center; gap:6px; background:#f8faff; border:1px solid #e9effb; border-radius:10px; padding:7px 10px; }
+  .set-in label { font-size:0.7rem; color:#8a94a3; font-weight:600; }
+  .set-in input { width:100%; border:none; background:none; font-size:0.92rem; font-weight:700; color:#1a1a1a; outline:none; text-align:right; font-variant-numeric:tabular-nums; }
+  .set-in .unit { font-size:0.7rem; color:#8a94a3; font-weight:600; }
+  /* RIR picker */
+  .rir { flex:none; display:flex; gap:4px; }
+  .rir button { width:30px; height:30px; border-radius:8px; border:1px solid #dbe2ee; background:#fff; font-size:0.78rem; font-weight:800; cursor:pointer; color:#5b6572; }
+  .rir button.sel-r { background:#fee2e2; border-color:#fca5a5; color:#b91c1c; }
+  .rir button.sel-o { background:#fef3c7; border-color:#fcd34d; color:#a16207; }
+  .rir button.sel-g { background:#dcfce7; border-color:#86efac; color:#15803d; }
+  .rir-label { font-size:0.66rem; color:#8a94a3; font-weight:700; text-align:center; margin-top:1px; }
+  .set-check { flex:none; width:28px; height:28px; border-radius:50%; border:2px solid #dbe2ee; display:grid; place-items:center; font-size:0.8rem; font-weight:800; color:#fff; background:none; cursor:pointer; }
+  .set-check.done { background:#059669; border-color:#059669; }
+
+  /* progressão */
+  .prog { margin-top:14px; background:#e6f4ff; border-radius:10px; padding:10px 12px; font-size:0.82rem; color:#0052cc; font-weight:600; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h3 class="title">Divisão de Treino</h3>
+  <p class="hint">Treino em andamento · <strong>Supino Reto</strong></p>
+
+  <div class="tday">
+    <div class="tday-head">
+      <span><h4>Treino A · Peito e Tríceps</h4><span class="muscles">Peito · Ombros · Tríceps</span></span>
+    </div>
+    <div class="tday-body">
+      <div class="current-head">
+        <img class="current-thumb" src="https://pub-585d42eb1aa64a67aedf483ec328d3fe.r2.dev/exercise-posters/male/cable-standing-fly-crossover-fly.jpg" alt="">
+        <div>
+          <div class="current-name">Supino Reto <span class="tex-muscle">Peito</span></div>
+          <div class="current-meta">4 séries × 10 reps · 90s</div>
+        </div>
+      </div>
+
+      <div class="timerbar">
+        <span class="dots"><span class="dot done"></span><span class="dot done"></span><span class="dot active"></span><span class="dot"></span></span>
+        <span class="time">00:42</span>
+        <button class="btn-finish">Concluir série ✓</button>
+      </div>
+
+      <div class="setlog-label">Registrar séries</div>
+      <div class="setlog">
+        <div class="set-row">
+          <span class="set-num">S1</span>
+          <div class="set-in"><label>kg</label><input value="40"><span class="unit">kg</span></div>
+          <div class="set-in"><label>reps</label><input value="12"><span class="unit"></span></div>
+          <div class="rir">
+            <button class="sel-g">3</button><button class="sel-g">2</button><button>1</button><button>0</button>
+          </div>
+          <span class="set-check done">✓</span>
+        </div>
+        <div class="set-row">
+          <span class="set-num">S2</span>
+          <div class="set-in"><label>kg</label><input value="40"><span class="unit">kg</span></div>
+          <div class="set-in"><label>reps</label><input value="11"><span class="unit"></span></div>
+          <div class="rir">
+            <button>3</button><button class="sel-g">2</button><button>1</button><button>0</button>
+          </div>
+          <span class="set-check done">✓</span>
+        </div>
+        <div class="set-row">
+          <span class="set-num">S3</span>
+          <div class="set-in"><label>kg</label><input value="40"><span class="unit">kg</span></div>
+          <div class="set-in"><label>reps</label><input value="10"><span class="unit"></span></div>
+          <div class="rir">
+            <button>3</button><button>2</button><button class="sel-o">1</button><button>0</button>
+          </div>
+          <span class="set-check done">✓</span>
+        </div>
+        <div class="set-row">
+          <span class="set-num">S4</span>
+          <div class="set-in"><label>kg</label><input value="40"><span class="unit">kg</span></div>
+          <div class="set-in"><label>reps</label><input value=""><span class="unit"></span></div>
+          <div class="rir">
+            <button>3</button><button>2</button><button>1</button><button>0</button>
+          </div>
+          <span class="set-check">✓</span>
+        </div>
+      </div>
+
+      <div class="prog">↑ Progressão sugerida: +2,5 kg na próxima sessão (todas as séries atingiram as reps)</div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

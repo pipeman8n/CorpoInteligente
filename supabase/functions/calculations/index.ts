@@ -475,6 +475,31 @@ Deno.serve(async (req) => {
         if (error) return json({ error: error.message }, 400);
         return json({ success: true, id: inserted.id });
       }
+      case 'save_exercise_log': {
+        if (!uid) return json({ error: 'Não autenticado' }, 401);
+        const d = (body.data ?? {}) as Record<string, unknown>;
+        const clientCode = String(d.clientCode ?? '').trim();
+        const exerciseName = String(d.exerciseName ?? '').trim();
+        if (!clientCode || !exerciseName) return json({ error: 'Dados obrigatórios' }, 400);
+        const trainedDate = String(d.trainedDate ?? new Date().toISOString().slice(0, 10)).slice(0, 10);
+        const sets = Array.isArray(d.sets) ? d.sets : [];
+        const { data: inserted, error } = await db.from('exercise_logs')
+          .upsert({ user_id: uid, client_code: clientCode, exercise_name: exerciseName, trained_date: trainedDate, sets }, { onConflict: 'user_id,client_code,exercise_name,trained_date' })
+          .select().single();
+        if (error) return json({ error: error.message }, 400);
+        return json({ success: true, id: inserted.id });
+      }
+      case 'get_exercise_log': {
+        if (!uid) return json({ error: 'Não autenticado' }, 401);
+        const clientCode = String(body.clientCode ?? '').trim();
+        const exerciseName = String(body.exerciseName ?? '').trim();
+        if (!clientCode || !exerciseName) return json({ error: 'Dados obrigatórios' }, 400);
+        const { data: rows, error } = await db.from('exercise_logs')
+          .select('*').eq('user_id', uid).eq('client_code', clientCode).eq('exercise_name', exerciseName)
+          .order('trained_date', { ascending: false }).limit(1);
+        if (error) return json({ error: error.message }, 400);
+        return json(rows?.[0] ? { sets: rows[0].sets, trainedDate: rows[0].trained_date } : null);
+      }
       default:
         return json({ error: 'Unknown action' }, 400);
     }

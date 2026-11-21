@@ -254,6 +254,24 @@ table.result td small { color: var(--muted); font-size: 0.8rem; }
 .current-meta { color: var(--muted); font-size: 0.8rem; }
 .current-timer { background: var(--bg); border: 1px solid var(--border); border-radius: 12px; padding: 12px; margin: 4px 0; }
 .current-timer .set-timer { justify-content: space-between; }
+/* Fase 2: log de série (peso/reps/RIR) + progressão */
+.setlog { margin: 12px 0 4px; }
+.setlog-label { font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin: 8px 0 6px; }
+.set-row { display: flex; align-items: center; gap: 8px; margin-bottom: 7px; }
+.set-num { flex: none; width: 26px; font-size: 0.78rem; font-weight: 800; color: var(--muted); }
+.set-in { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; background: var(--bg); border: 1.5px solid var(--border); border-radius: 10px; padding: 6px 10px; }
+.set-in label { margin: 0; font-size: 0.68rem; color: var(--muted); font-weight: 700; }
+.set-in input { width: 100%; border: none; background: none; font-size: 0.92rem; font-weight: 700; color: var(--text); outline: none; text-align: right; padding: 0; }
+.set-in input:focus { box-shadow: none; }
+.rir { flex: none; display: flex; gap: 3px; }
+.rir-btn { width: 28px; height: 28px; border-radius: 8px; border: 1.5px solid var(--border); background: var(--surface); font-size: 0.76rem; font-weight: 800; cursor: pointer; color: var(--muted); padding: 0; }
+.rir-btn.rir-r { background: var(--danger-soft); border-color: #fca5a5; color: #b91c1c; }
+.rir-btn.rir-o { background: #fef3c7; border-color: #fcd34d; color: #a16207; }
+.rir-btn.rir-g { background: var(--ok-soft); border-color: #86efac; color: #15803d; }
+.set-check { flex: none; width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--border); display: grid; place-items: center; font-size: 0.78rem; font-weight: 800; color: #fff; background: none; cursor: pointer; padding: 0; }
+.set-check.done { background: var(--ok); border-color: var(--ok); }
+.setlog-actions { margin: 10px 0 2px; }
+.prog { margin: 10px 0 0; background: var(--accent-soft); border-radius: 10px; padding: 9px 12px; font-size: 0.8rem; color: var(--accent-strong); font-weight: 600; }
 .queue { margin-top: 2px; }
 .queue-label { font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin: 8px 0 2px; }
 .tlist strong { display: block; font-size: 0.9rem; }

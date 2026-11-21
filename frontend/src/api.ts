@@ -218,6 +218,26 @@ export const saveMeasurement = (data: {
 export const getMeasurements = (clientCode: string): Promise<Measurement[]> =>
   a1('get_measurements', { clientCode })
 
+export interface SetLogEntry {
+  weight: number | null
+  reps: number | null
+  rir: number | null
+}
+
+export const saveExerciseLog = (data: {
+  clientCode: string
+  exerciseName: string
+  trainedDate: string
+  sets: SetLogEntry[]
+}): Promise<{ success: boolean; id: string }> =>
+  a1('save_exercise_log', { data })
+
+export const getExerciseLog = (
+  clientCode: string,
+  exerciseName: string
+): Promise<{ sets: SetLogEntry[]; trainedDate: string } | null> =>
+  a1('get_exercise_log', { clientCode, exerciseName })
+
 export const saveProfessionalLead = (data: {
   name: string
   email: string
