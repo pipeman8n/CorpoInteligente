@@ -1102,6 +1102,12 @@ export default function App() {
   }, [training])
 
   const fetchedLogs = useRef<Set<string>>(new Set())
+  // Troca de cálculo (novo cliente / histórico) invalida o cache de "já busquei": sem isso a
+  // carga do cliente anterior era reaproveitada e nunca refeita para o novo código.
+  useEffect(() => {
+    fetchedLogs.current.clear()
+    setDoneExercises(new Set())
+  }, [calcCode])
   useEffect(() => {
     if (openDay == null || !training || !calcCode) return
     const day = training.days[openDay]

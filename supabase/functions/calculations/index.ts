@@ -294,9 +294,13 @@ Deno.serve(async (req) => {
       }
       case 'update_calculation': {
         if (!uid) return json({ error: 'Não autenticado' }, 401);
+        // `data` vem do cliente e o toDbRow repassa chaves desconhecidas: sem esta limpeza dava
+        // para mandar userId e transferir o próprio registro para a conta de outra pessoa.
+        const edition = { ...(body.data ?? {}) } as Record<string, unknown>;
+        for (const k of ['id', 'user_id', 'userId', 'created_at', 'createdAt', 'updated_at', 'updatedAt']) delete edition[k];
         const uq = isAdmin
-          ? db.from('calculations').update(toDbRow(body.data ?? {})).eq('id', body.calculationId)
-          : db.from('calculations').update(toDbRow(body.data ?? {})).eq('id', body.calculationId).eq('user_id', uid);
+          ? db.from('calculations').update(toDbRow(edition)).eq('id', body.calculationId)
+          : db.from('calculations').update(toDbRow(edition)).eq('id', body.calculationId).eq('user_id', uid);
         const { data: updated, error } = await uq.select().single();
         if (error) return json({ error: error.message }, 400);
         return json(toCamelRow(updated));
@@ -334,20 +338,27 @@ Deno.serve(async (req) => {
         } catch { /* e-mail opcional */ }
         return json((profiles ?? []).map((p: any) => ({ ...toCamelRow(p), email: emailById[p.id] ?? null })));
       }
+      // As quatro ações abaixo gastam DeepSeek e varrem o banco em resolveAlimento. Com o repo
+      // público e verify_jwt=false, deixá-las abertas permitia loop anônimo queimando a chave.
+      // A UI já só oferece raio-X e dieta para quem está logado; treino passa a exigir também.
       case 'generate_raio_x': {
+        if (!uid) return json({ error: 'Não autenticado' }, 401);
         const content = await callDeepSeek(buildRaioXPrompt(body.data ?? {}));
         return json({ content });
       }
       case 'generate_strategy': {
+        if (!uid) return json({ error: 'Não autenticado' }, 401);
         const content = await callDeepSeek(buildStrategyPrompt(body.data ?? {}));
         return json({ content });
       }
       case 'generate_training': {
+        if (!uid) return json({ error: 'Não autenticado' }, 401);
         const content = await callDeepSeek(buildTrainingPrompt(body.data ?? {}));
         const program = parseJson(content);
         return json({ program });
       }
       case 'generate_dieta': {
+        if (!uid) return json({ error: 'Não autenticado' }, 401);
         const content = await callDeepSeek(buildDietaPrompt(body.data ?? {}));
         const parsed = parseJson(content) as any;
         const refeicoes = Array.isArray(parsed.refeicoes) ? parsed.refeicoes : [];

@@ -34,8 +34,22 @@ export interface Calculation {
   savedAt: string
 }
 
-// Token do usuário logado (lê a sessão do supabase-js no localStorage); cai pro ANON se anônimo.
-function getAccessToken(): string {
+// Token do usuário logado. O provedor assíncrono é registrado por supabase.ts (registrar aqui o
+// supabase criaria ciclo de import); ele usa auth.getSession(), que RENOVA o token vencido.
+// Sem provedor registrado, cai na leitura síncrona do localStorage — token velho, sem refresh.
+type TokenProvider = () => Promise<string>;
+let tokenProvider: TokenProvider | null = null;
+export function setTokenProvider(fn: TokenProvider): void {
+  tokenProvider = fn;
+}
+
+async function getAccessToken(): Promise<string> {
+  if (tokenProvider) {
+    try {
+      const t = await tokenProvider();
+      if (t) return t;
+    } catch { /* cai no fallback abaixo */ }
+  }
   try {
     const raw = localStorage.getItem('sb-ylmwwwtnqhqjtufqmctf-auth-token');
     if (!raw) return ANON;
@@ -51,7 +65,7 @@ async function a1(action: string, params: Record<string, unknown>): Promise<any>
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${getAccessToken()}`,
+      Authorization: `Bearer ${await getAccessToken()}`,
       apikey: ANON,
     },
     body: JSON.stringify({ action, ...params }),
