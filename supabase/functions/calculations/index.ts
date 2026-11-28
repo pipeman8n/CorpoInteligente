@@ -30,6 +30,10 @@ const corsHeaders = {
 const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
 
+// O runtime roda em UTC: 'hoje' calculado no servidor apontava o dia seguinte à noite no Brasil.
+const hojeSP = (): string =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+
 const CAMEL_TO_SNAKE: Record<string, string> = {
   userId: 'user_id', calculationCode: 'calculation_code', bodyFat: 'body_fat',
   bodyFatEstimationMethod: 'body_fat_estimation_method', activityLevel: 'activity_level',
@@ -480,11 +484,13 @@ Deno.serve(async (req) => {
         const area = String(d.area ?? 'Nutrição').trim() || 'Nutrição';
         const registro = d.registro ? String(d.registro).trim() : null;
         const precoSessao = d.precoSessao ? String(d.precoSessao).trim() : null;
-        const { data: inserted, error } = await db.from('professional_leads')
-          .upsert({ name, email, area, registro, preco_sessao: precoSessao }, { onConflict: 'email' })
-          .select().single();
+        // Ignora reenvio em vez de sobrescrever: o formulário é público e o upsert por e-mail
+        // permitia que qualquer pessoa apagasse os dados de um profissional já cadastrado.
+        const { data: insertedRows, error } = await db.from('professional_leads')
+          .upsert({ name, email, area, registro, preco_sessao: precoSessao }, { onConflict: 'email', ignoreDuplicates: true })
+          .select();
         if (error) return json({ error: error.message }, 400);
-        return json({ success: true, id: inserted.id });
+        return json({ success: true, id: insertedRows?.[0]?.id ?? null });
       }
       case 'save_exercise_log': {
         if (!uid) return json({ error: 'Não autenticado' }, 401);
@@ -492,7 +498,7 @@ Deno.serve(async (req) => {
         const clientCode = String(d.clientCode ?? '').trim();
         const exerciseName = String(d.exerciseName ?? '').trim();
         if (!clientCode || !exerciseName) return json({ error: 'Dados obrigatórios' }, 400);
-        const trainedDate = String(d.trainedDate ?? new Date().toISOString().slice(0, 10)).slice(0, 10);
+        const trainedDate = String(d.trainedDate ?? hojeSP()).slice(0, 10);
         const sets = Array.isArray(d.sets) ? d.sets : [];
         const { data: inserted, error } = await db.from('exercise_logs')
           .upsert({ user_id: uid, client_code: clientCode, exercise_name: exerciseName, trained_date: trainedDate, sets }, { onConflict: 'user_id,client_code,exercise_name,trained_date' })

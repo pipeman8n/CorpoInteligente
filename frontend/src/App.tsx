@@ -62,6 +62,13 @@ function escHtml(s: string): string {
     .replace(/'/g, '&#39;')
 }
 
+// Data no fuso do usuário. toISOString() devolve UTC: no Brasil (UTC-3) a partir das 21h ele já
+// aponta o dia seguinte e a medição/série era gravada com a data errada.
+function isoLocal(d: Date = new Date()): string {
+  const local = new Date(d.getTime() - d.getTimezoneOffset() * 60000)
+  return local.toISOString().slice(0, 10)
+}
+
 function inline(s: string): string {
   return escHtml(s).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
 }
@@ -293,7 +300,7 @@ export default function App() {
   const [perfLoading, setPerfLoading] = useState(false)
   const [perfMsg, setPerfMsg] = useState('')
   const [perfErr, setPerfErr] = useState('')
-  const [measDate, setMeasDate] = useState(() => new Date().toISOString().slice(0, 10))
+  const [measDate, setMeasDate] = useState(() => isoLocal())
   const [measWeight, setMeasWeight] = useState('')
   const [measBodyFat, setMeasBodyFat] = useState('')
   const [showDuration, setShowDuration] = useState(false)
@@ -380,6 +387,9 @@ export default function App() {
       if (u) loadProfile(u.id)
     })
     const { data: sub } = supabase.auth.onAuthStateChange((evt, session) => {
+      // TOKEN_REFRESHED dispara a cada ~1 h e ao voltar para a aba. Recarregar perfil/histórico
+      // aqui reescrevia o formulário "Meu Cadastro" por cima do que o usuário estava digitando.
+      if (evt === 'TOKEN_REFRESHED') return
       const u = session?.user
       setUser(u ? { id: u.id, email: u.email } : null)
       if (u) {
@@ -1035,7 +1045,7 @@ export default function App() {
     setPerfMsg('')
     setPerfErr('')
     try {
-      const today = new Date().toISOString().slice(0, 10)
+      const today = isoLocal()
       await saveTrainingDay(calcCode, form.name.trim(), today)
       setPerfMsg('Treino de hoje registrado!')
       await loadPerf()
@@ -1153,7 +1163,7 @@ export default function App() {
       rir: r.rir,
     }))
     try {
-      await saveExerciseLog({ clientCode: calcCode, exerciseName: ex.name, trainedDate: new Date().toISOString().slice(0, 10), sets })
+      await saveExerciseLog({ clientCode: calcCode, exerciseName: ex.name, trainedDate: isoLocal(), sets })
       setSavedMsg('Séries salvas!')
     } catch (e) {
       setError((e as Error).message)
@@ -1983,7 +1993,7 @@ export default function App() {
                     <form className="perf-form" onSubmit={onSaveMeasure}>
                       <div className="perf-field">
                         <label htmlFor="meas-date">Data</label>
-                        <input id="meas-date" type="date" value={measDate} max={new Date().toISOString().slice(0, 10)} onChange={(e) => setMeasDate(e.target.value)} />
+                        <input id="meas-date" type="date" value={measDate} max={isoLocal()} onChange={(e) => setMeasDate(e.target.value)} />
                       </div>
                       <div className="perf-field">
                         <label htmlFor="meas-weight">Peso (kg)</label>
