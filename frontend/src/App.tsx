@@ -51,8 +51,19 @@ import { supabase } from './supabase'
 const ADMIN_EMAIL = 'ueberson.lsousa@gmail.com'
 
 // Renderizador mínimo de markdown (tabela + negrito) para a saída da IA
+// Escapa os metacaracteres de HTML antes de qualquer interpolação: o conteúdo vem da IA e do
+// banco, e o resultado final é injetado com dangerouslySetInnerHTML.
+function escHtml(s: string): string {
+  return String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
 function inline(s: string): string {
-  return s.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+  return escHtml(s).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
 }
 
 function renderMarkdown(md: string): string {
@@ -62,8 +73,7 @@ function renderMarkdown(md: string): string {
   let rows: string[] = []
   let headers: string[] = []
   let lastCells: string[] = []
-  const esc = (s: string) => s.replace(/"/g, '&quot;')
-  for (const line of lines) {
+    for (const line of lines) {
     const t = line.trim()
     if (t.startsWith('|')) {
       const cells = t.split('|').slice(1, -1).map((c) => c.trim())
@@ -74,12 +84,12 @@ function renderMarkdown(md: string): string {
         rows.push(`<tr>${cells.map((c) => `<th>${inline(c)}</th>`).join('')}</tr>`)
       } else {
         lastCells = cells
-        rows.push(`<tr>${cells.map((c, i) => `<td data-label="${esc(headers[i] ?? '')}">${inline(c)}</td>`).join('')}</tr>`)
+        rows.push(`<tr>${cells.map((c, i) => `<td data-label="${escHtml(headers[i] ?? '')}">${inline(c)}</td>`).join('')}</tr>`)
       }
     } else if (inTable && t) {
       // linha de continuação dentro de uma célula (a IA às vezes quebra linha): junta na última célula
       lastCells[lastCells.length - 1] += ' ' + t
-      rows[rows.length - 1] = `<tr>${lastCells.map((c, i) => `<td data-label="${esc(headers[i] ?? '')}">${inline(c)}</td>`).join('')}</tr>`
+      rows[rows.length - 1] = `<tr>${lastCells.map((c, i) => `<td data-label="${escHtml(headers[i] ?? '')}">${inline(c)}</td>`).join('')}</tr>`
     } else {
       if (inTable) {
         html += `<table class="ai-table"><thead>${rows[0]}</thead><tbody>${rows.slice(1).join('')}</tbody></table>`
@@ -390,9 +400,22 @@ export default function App() {
             if (p) {
               setInfoPopup(`Você entrou com ${u.email}.`)
             } else {
-              // Google/novo usuário: passo 2 — completar cadastro (Google já deu o e-mail)
-              setInfoPopup('Conta conectada! Complete seu cadastro.')
-              setProfileMode(true)
+              // Cadastro criado com confirmação de e-mail: agora existe sessão, então salva o
+              // perfil que ficou guardado no navegador em vez de pedir tudo de novo.
+              let pend: { id?: string; pf?: Record<string, unknown> } | null = null
+              try { pend = JSON.parse(localStorage.getItem('bh-pending-profile') || 'null') } catch { pend = null }
+              if (pend?.id === u.id && pend.pf) {
+                const pp = pend.pf as { firstName?: string; lastName?: string; birthDate?: string }
+                const { firstName, lastName, birthDate, ...restPf } = pp
+                saveProfile({ id: u.id, ...restPf, fullName: `${firstName ?? ''} ${lastName ?? ''}`.trim(), birth_date: birthDate || null })
+                  .then(() => { localStorage.removeItem('bh-pending-profile'); return loadProfile(u.id) })
+                  .then(() => setInfoPopup('Cadastro concluído! Seus dados foram salvos.'))
+                  .catch(() => { setInfoPopup('Conta conectada! Complete seu cadastro.'); setProfileMode(true) })
+              } else {
+                // Google/novo usuário: passo 2 — completar cadastro (Google já deu o e-mail)
+                setInfoPopup('Conta conectada! Complete seu cadastro.')
+                setProfileMode(true)
+              }
             }
           })
         } else {
@@ -412,9 +435,9 @@ export default function App() {
   useEffect(() => {
     if (firstRender.current) { firstRender.current = false; return }
     try {
-      localStorage.setItem('bh-flow', JSON.stringify({ form, result, calcCode, aiContent, strategyContent, training, step }))
+      localStorage.setItem('bh-flow', JSON.stringify({ form, result, calcCode, aiContent, strategyContent, dietaContent, training, effectiveBodyFat, knowsBodyFat, step }))
     } catch { /* ignore */ }
-  }, [form, result, calcCode, aiContent, strategyContent, training, step])
+  }, [form, result, calcCode, aiContent, strategyContent, dietaContent, training, effectiveBodyFat, knowsBodyFat, step])
 
   // Restaurar o fluxo salvo ao carregar a página
   useEffect(() => {
@@ -427,6 +450,9 @@ export default function App() {
         if (s.aiContent) setAiContent(s.aiContent)
         if (s.strategyContent) setStrategyContent(s.strategyContent)
         if (s.training) setTraining(s.training)
+        if (s.dietaContent) setDietaContent(s.dietaContent)
+        if (typeof s.effectiveBodyFat === 'number') setEffectiveBodyFat(s.effectiveBodyFat)
+        if (s.knowsBodyFat) setKnowsBodyFat(s.knowsBodyFat)
         if (s.result) { setResult(s.result); if (s.step) setStep(s.step) }
       }
     } catch { /* ignore */ }
@@ -566,17 +592,36 @@ export default function App() {
   }
 
   // Salva automaticamente (upsert por cliente) após gerar análise/dieta/treino — economiza tokens.
-  const autoSave = async (fresh?: { analise?: string; strategy?: string; dieta?: string; training?: TrainingProgram | null }) => {
+  // Só manda ao banco o campo realmente gerado nesta chamada. Campo ausente vai como
+  // `undefined` (descartado por toDbRow na Edge Function) e a coluna mantém o valor salvo.
+  // Preencher com o estado do closure apagava o que tinha sido gerado durante um await longo
+  // (ex.: raio-X termina depois da dieta e mandava dieta: null).
+  const autoSave = async (fresh: { analise?: string; strategy?: string; dieta?: string; training?: TrainingProgram | null }) => {
     if (!result || !user || !profile) return
     try {
-      const analise = fresh?.analise !== undefined ? fresh.analise : aiContent || null
-      const strategy = fresh?.strategy !== undefined ? fresh.strategy : strategyContent || null
-      const dieta = fresh?.dieta !== undefined ? fresh.dieta : dietaContent || null
-      const t = fresh?.training !== undefined ? fresh.training : training
-      await doSave(strategy, t, dieta, analise)
+      const { prazoMeses, metaKg, frequenciaOverride, duracaoTreino, ...restForm } = form
+      const saved = await saveCalculation({
+        ...restForm,
+        prazo_meses: prazoMeses ?? null,
+        meta_kg: metaKg ?? null,
+        frequencia_treino: frequenciaOverride || null,
+        duracao_treino: duracaoTreino || null,
+        bodyFat: effectiveBodyFat ?? form.bodyFat ?? null,
+        userId: user.id,
+        calculationCode: calcCode,
+        savedAt: new Date().toISOString(),
+        results: result,
+        strategy: fresh.strategy,
+        dieta: fresh.dieta,
+        trainingProgram: fresh.training,
+        analise: fresh.analise,
+      })
+      if (saved?.calculationCode) setCalcCode(saved.calculationCode)
       await loadHistory(user.id)
-    } catch {
-      /* falha silenciosa — não interrompe a geração */
+    } catch (e) {
+      // 401 aqui = token vencido: sumir sem avisar faz o usuário perder o que gerou.
+      const msg = (e as Error)?.message ?? ''
+      if (/n[ãa]o autenticado|401/i.test(msg)) setError('Sessão expirada: entre novamente para salvar. O conteúdo gerado está na tela.')
     }
   }
 
@@ -702,22 +747,26 @@ export default function App() {
     const { data, error } = await supabase.auth.signUp({ email: authEmail, password: authPassword, options: { emailRedirectTo: window.location.origin } })
     if (error) { setError(error.message); return }
     const uid = data.user?.id
-    if (uid) {
+    const hasSession = Boolean(data.session)
+    if (uid && hasSession) {
       try {
         const { firstName, lastName, birthDate, ...restPf } = pf
         await saveProfile({ id: uid, ...restPf, fullName: `${firstName} ${lastName}`.trim(), birth_date: birthDate || null })
         await saveCurrentCalculation(uid)
         localStorage.removeItem('bh-flow')
+        localStorage.removeItem('bh-pending-profile')
       } catch { /* o cadastro foi criado; erro de salvar prévia não bloqueia */ }
+    } else if (uid) {
+      // Confirmação de e-mail pendente = sem sessão: qualquer chamada autenticada toma 401.
+      // Guarda o perfil digitado (CPF, endereço, foto) para salvar no primeiro login com sessão.
+      try { localStorage.setItem('bh-pending-profile', JSON.stringify({ id: uid, pf })) } catch { /* ignore */ }
     }
     setShowSignup(false)
     setAuthEmail('')
     setAuthPassword('')
-    if (data.user && !data.session) {
-      setInfoPopup('Conta criada! Confirme seu e-mail pelo link e entre para ver sua prévia salva.')
-    } else {
-      setInfoPopup('Conta criada! Sua prévia foi salva.')
-    }
+    setInfoPopup(hasSession
+      ? 'Conta criada! Sua prévia foi salva.'
+      : 'Conta criada! Confirme o e-mail pelo link. Seus dados ficam guardados neste navegador e são salvos no primeiro acesso.')
     if (!result) { resetFlow(); setView('app') }
   }
 
