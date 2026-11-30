@@ -2011,12 +2011,12 @@ export default function App() {
                       <div className="perf-chart">
                         <ResponsiveContainer width="100%" height={220}>
                           <LineChart data={chartData}>
-                            <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-                            <XAxis dataKey="date" tick={{ fontSize: 11 }} />
-                            <YAxis width={44} tick={{ fontSize: 11 }} />
-                            <Tooltip />
-                            <Line type="monotone" dataKey="weight" name="Peso (kg)" stroke="#0066ff" strokeWidth={2} dot={{ r: 3 }} />
-                            {hasBodyFat && <Line type="monotone" dataKey="bodyFat" name="Gordura (%)" stroke="#f59e0b" strokeWidth={2} dot={{ r: 3 }} />}
+                            <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+                            <XAxis dataKey="date" tick={{ fontSize: 11, fill: "var(--muted)" }} />
+                            <YAxis width={44} tick={{ fontSize: 11, fill: "var(--muted)" }} />
+                            <Tooltip contentStyle={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 12, color: "var(--text)" }} labelStyle={{ color: "var(--text)" }} itemStyle={{ color: "var(--text)" }} />
+                            <Line type="monotone" dataKey="weight" name="Peso (kg)" stroke="var(--accent)" strokeWidth={2} dot={{ r: 3 }} />
+                            {hasBodyFat && <Line type="monotone" dataKey="bodyFat" name="Gordura (%)" stroke="#e8a33d" strokeWidth={2} dot={{ r: 3 }} />}
                           </LineChart>
                         </ResponsiveContainer>
                       </div>
